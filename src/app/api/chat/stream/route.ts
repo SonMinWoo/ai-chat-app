@@ -39,7 +39,8 @@ export async function POST(request: Request) {
         }
 
         const mapped = mapGeminiError(error);
-        console.error("[chat/stream]", { code: mapped.code });
+        const message = error instanceof Error ? error.message : "";
+        console.error("[chat/stream]", mapped.code, message.slice(0, 240));
         send({ type: "error", code: mapped.code });
         controller.close();
       }

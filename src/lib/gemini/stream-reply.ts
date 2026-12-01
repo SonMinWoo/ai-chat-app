@@ -29,6 +29,15 @@ export async function openGeminiStream(options: {
     config: {
       abortSignal: options.signal,
       systemInstruction: options.systemInstruction,
+      // Daily quota (429) does not recover by waiting, so it is not retried.
+      httpOptions: {
+        retryOptions: {
+          attempts: 2,
+          initialDelay: 0.5,
+          maxDelay: 2,
+          httpStatusCodes: [408, 500, 502, 503, 504],
+        },
+      },
       ...(options.tools && options.tools.length > 0
         ? { tools: [{ functionDeclarations: options.tools }] }
         : {}),
