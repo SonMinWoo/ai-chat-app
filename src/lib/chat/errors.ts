@@ -3,6 +3,7 @@ import { isChatErrorCode } from "@/lib/chat/types";
 
 const MESSAGES: Record<ChatErrorCode, string> = {
   AUTH: "인증에 실패했습니다. API 키를 확인해 주세요.",
+  LOGIN: "로그인이 필요합니다.",
   FORBIDDEN: "이 요청은 허용되지 않습니다.",
   RATE_LIMIT: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
   UPSTREAM: "AI 서버에 일시적인 문제가 있습니다. 잠시 후 다시 시도해 주세요.",
@@ -28,6 +29,7 @@ export function chatError(code: ChatErrorCode): ChatError {
 export function statusForCode(code: ChatErrorCode): number {
   switch (code) {
     case "AUTH":
+    case "LOGIN":
       return 401;
     case "FORBIDDEN":
       return 403;

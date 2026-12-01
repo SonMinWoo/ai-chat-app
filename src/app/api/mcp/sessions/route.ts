@@ -1,10 +1,12 @@
 import { isSameOrigin, mcpError } from "@/lib/mcp/http";
 import { McpSessionError, openSession } from "@/lib/mcp/sessions";
+import { requireEmailUser } from "@/lib/supabase/require-user";
 import { normalizeDraft, validateServerInput } from "@/lib/inspector/config-file";
 import type { ServerDraft } from "@/lib/inspector/types";
 
 export async function POST(request: Request) {
   if (!isSameOrigin(request)) return mcpError("이 요청은 허용되지 않습니다.", 403);
+  if (!(await requireEmailUser())) return mcpError("로그인이 필요합니다.", 401);
 
   let body: unknown;
   try {

@@ -3,9 +3,11 @@ import { parseChatRequest } from "@/lib/chat/parse-request";
 import type { ChatErrorCode, StreamEvent } from "@/lib/chat/types";
 import { mapGeminiError } from "@/lib/gemini/map-error";
 import { runChatTurn } from "@/lib/gemini/stream-with-tools";
+import { requireEmailUser } from "@/lib/supabase/require-user";
 
 export async function POST(request: Request) {
   if (!isSameOrigin(request)) return jsonError("FORBIDDEN");
+  if (!(await requireEmailUser())) return jsonError("LOGIN");
 
   let turn;
   try {

@@ -20,6 +20,7 @@ let reloadQueued = false;
 let userId: string | null = null;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let persistChain: Promise<void> = Promise.resolve();
+let epoch = 0;
 
 export function writeConnectedSessions(nextSessions: ConnectedSession[]) {
   const next = sanitize(nextSessions);
@@ -50,28 +51,44 @@ export function getServerConnectedSessions(): ConnectedSession[] {
 
 export function failConnectionHydration() {
   if (ready) return;
-  sessions = queued ?? readLocalSessions();
+  if (typeof window !== "undefined") localStorage.removeItem(STORAGE_KEY);
+  sessions = queued ?? EMPTY;
   queued = null;
   ready = true;
+  userId = null;
+  emit();
+}
+
+export function resetConnectionStore() {
+  epoch += 1;
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  if (typeof window !== "undefined") localStorage.removeItem(STORAGE_KEY);
+  sessions = EMPTY;
+  queued = null;
+  ready = false;
+  dirty = false;
+  inFlight = false;
+  reloadQueued = false;
+  userId = null;
   emit();
 }
 
 export async function hydrateConnections(id: string) {
   if (ready) return;
+  const gen = epoch;
   userId = id;
   try {
-    const local = readLocalSessions();
+    localStorage.removeItem(STORAGE_KEY);
     const remote = await loadConnections(id);
+    if (gen !== epoch) return;
     const hadQueue = queued !== null;
     let next = remote;
     if (hadQueue && queued) {
       next = queued;
       queued = null;
-    } else if (remote.length === 0 && local.length > 0) {
-      const saved = await saveConnections(id, local);
-      if (saved) localStorage.removeItem(STORAGE_KEY);
-      else reportStorageResult(false);
-      next = local;
     }
 
     sessions = next;
@@ -82,7 +99,7 @@ export async function hydrateConnections(id: string) {
       enqueuePersist();
     }
   } catch {
-    failConnectionHydration();
+    if (gen === epoch) failConnectionHydration();
   }
 }
 
@@ -119,13 +136,16 @@ function enqueuePersist() {
 }
 
 async function persistSessions() {
+  const gen = epoch;
   if (!userId) {
     reportStorageResult(false);
     return;
   }
+  const id = userId;
   inFlight = true;
-  const saved = await saveConnections(userId, sessions);
+  const saved = await saveConnections(id, sessions);
   inFlight = false;
+  if (gen !== epoch) return;
   if (saved) {
     dirty = false;
     localStorage.removeItem(STORAGE_KEY);
@@ -137,35 +157,11 @@ async function persistSessions() {
   }
 }
 
-function readLocalSessions() {
-  if (typeof window === "undefined") return EMPTY;
-  return parseSessions(localStorage.getItem(STORAGE_KEY) ?? "[]");
-}
-
 function sanitize(input: ConnectedSession[]) {
   return input
     .filter((session) => SESSION_ID.test(session.id) && session.name.trim())
     .slice(0, 8)
     .map((session) => ({ id: session.id, name: session.name.trim().slice(0, 80) }));
-}
-
-function parseSessions(raw: string): ConnectedSession[] {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return EMPTY;
-    const next: ConnectedSession[] = [];
-    for (const item of parsed) {
-      if (typeof item !== "object" || item === null) continue;
-      if (!("id" in item) || !("name" in item)) continue;
-      if (typeof item.id !== "string" || !SESSION_ID.test(item.id)) continue;
-      if (typeof item.name !== "string" || !item.name.trim()) continue;
-      next.push({ id: item.id, name: item.name.trim().slice(0, 80) });
-      if (next.length === 8) break;
-    }
-    return next.length > 0 ? next : EMPTY;
-  } catch {
-    return EMPTY;
-  }
 }
 
 function emit() {

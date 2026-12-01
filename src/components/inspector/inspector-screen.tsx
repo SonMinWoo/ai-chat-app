@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { ConfigDialog } from "@/components/inspector/config-dialog";
 import { ServerSidebar } from "@/components/inspector/server-sidebar";
 import { ServerWorkspace } from "@/components/inspector/server-workspace";
+import { AccountMenu } from "@/components/auth/account-menu";
 import { SecurityBanner } from "@/components/chat/security-banner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { getSessionSnapshot, subscribeSession } from "@/lib/chat/session-storage";
@@ -178,7 +179,8 @@ export function InspectorScreen() {
           </Link>
           <h1 className="truncate text-sm font-semibold">MCP Inspector</h1>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <AccountMenu />
           <Button type="button" variant="outline" size="sm" onClick={() => setIoMode("import")}>
             가져오기
           </Button>

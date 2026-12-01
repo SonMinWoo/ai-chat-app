@@ -52,14 +52,14 @@ LLM & 스트리밍 (LLM & STREAMING)
 
 저장소 (STORAGE)
 
-    MVP: localStorage 사용
-        항목: MCP 서버 메타(민감값 제외 권장), 최근 세션(1개)
-        보안 경고 배너: “공용/공유PC에서 민감정보 저장 주의”
-
-    서버 DB/ORM은 도입하지 않음(MVP). 향후 필요 시 Drizzle/DB로 이관.
+    채팅방, 메시지, MCP 연결, 저장한 도구 값은 Supabase에 사용자별로 둔다.
+    브라우저 localStorage는 로그아웃 시 비우는 임시 캐시만 허용한다. 다른 계정의 대화를 올리지 않는다.
+    보안 경고 배너: “공용/공유PC에서 민감정보 저장 주의”
 
 인증 & 보안 (AUTH & SECURITY)
 
+    이메일 회원가입 후 로그인한 사용자만 채팅과 Inspector를 사용한다.
+    세션은 Supabase 쿠키로 유지하고, 서버에서는 getClaims()로 확인한다. 익명 세션은 거부한다.
     키 보관: .env.local (리포지토리에 커밋 금지)
     HTTPS 권장, CORS 화이트리스트 구성(필요 시)
     로깅: 민감필드 마스킹, 에러 샘플링
@@ -82,9 +82,8 @@ UI 디자인 원칙 (UI DESIGN PRINCIPLES)
 
 데이터 변경 (DATA CHANGES)
 
-    AI는 DB 변경 권한 없음
-    모든 변경은 사용자가 수행
-    현재 MVP는 서버 DB 미사용. 저장/이관 제안은 가능하되 직접 실행 금지
+    채팅 데이터는 Supabase에 있다. 스키마 변경은 사용자가 요청할 때만 마이그레이션으로 한다.
+    사용자가 요청하지 않은 DB 변경은 하지 않는다.
 
 출력 스타일 (OUTPUT STYLE)
 

@@ -7,7 +7,6 @@ import {
   clearLocalSession,
   createEmptyRoom,
   prepareRooms,
-  readLocalSession,
   sortRooms,
   withMessages,
 } from "@/lib/chat/room-record";
@@ -40,6 +39,7 @@ let savedRevision = 0;
 let reloadQueued = false;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let persistChain: Promise<void> = Promise.resolve();
+let epoch = 0;
 const listeners = new Set<() => void>();
 const clientListeners = new Set<() => void>();
 
@@ -145,44 +145,54 @@ export function reportStorageResult(ok: boolean) {
 
 export function failHydration() {
   if (clientReady) return;
-  const local = readLocalSession();
-  const prepared = local ? prepareRooms(local.rooms, local.activeId) : null;
-  const fallback = prepared ?? { rooms: [createEmptyRoom()], activeId: "" };
-  snapshot = toSnapshot(fallback.rooms, fallback.activeId || fallback.rooms[0].id, true);
-  loaded = true;
+  clearLocalSession();
+  snapshot = { ...SERVER_SNAPSHOT, storageWarning: true };
+  loaded = false;
   clientReady = true;
+  sessionUserId = null;
+  emit();
+  notifyClients();
+}
+
+export function resetSessionStore() {
+  epoch += 1;
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  clearLocalSession();
+  rememberRemoteSession([], "");
+  snapshot = SERVER_SNAPSHOT;
+  loaded = false;
+  clientReady = false;
+  sessionUserId = null;
   revision = 0;
-  savedRevision = -1;
+  savedRevision = 0;
+  reloadQueued = false;
   emit();
   notifyClients();
 }
 
 export async function hydrateSession(userId: string) {
   if (clientReady || typeof window === "undefined") return;
+  const gen = epoch;
   sessionUserId = userId;
   try {
-    const local = readLocalSession();
+    clearLocalSession();
     const remote = await loadRemoteSession(userId);
+    if (gen !== epoch) return;
     if (remote) {
       finishHydration(remote.rooms, remote.activeId, snapshot.storageWarning, true);
       return;
     }
 
-    if (local) {
-      const prepared = prepareRooms(local.rooms, local.activeId);
-      const saved = await saveRemoteSession(userId, prepared.rooms, prepared.activeId);
-      if (saved) clearLocalSession();
-      else reportStorageResult(false);
-      finishHydration(prepared.rooms, prepared.activeId, snapshot.storageWarning || !saved, saved);
-      return;
-    }
-
     const room = createEmptyRoom();
     const saved = await saveRemoteSession(userId, [room], room.id);
+    if (gen !== epoch) return;
     if (!saved) reportStorageResult(false);
     finishHydration([room], room.id, snapshot.storageWarning || !saved, saved);
   } catch {
-    failHydration();
+    if (gen === epoch) failHydration();
   }
 }
 
@@ -269,10 +279,13 @@ function enqueuePersist() {
 }
 
 async function persistNow() {
+  const gen = epoch;
   if (!sessionUserId || !loaded) return;
+  const userId = sessionUserId;
   const rev = revision;
   const prepared = prepareRooms(snapshot.rooms, snapshot.activeId);
-  const saved = await saveRemoteSession(sessionUserId, prepared.rooms, prepared.activeId);
+  const saved = await saveRemoteSession(userId, prepared.rooms, prepared.activeId);
+  if (gen !== epoch) return;
   reportStorageResult(saved);
   if (saved && rev === revision) savedRevision = rev;
   if (reloadQueued && revision === savedRevision) {

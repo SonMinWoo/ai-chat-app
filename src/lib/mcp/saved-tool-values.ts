@@ -31,6 +31,7 @@ let reloadQueued = false;
 let userId: string | null = null;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let persistChain: Promise<void> = Promise.resolve();
+let epoch = 0;
 const pending: Array<(current: SavedToolField[]) => SavedToolField[]> = [];
 
 export function readSavedToolFields(): SavedToolField[] {
@@ -99,26 +100,41 @@ export function rawFromValue(value: unknown): string {
 
 export function failToolHydration() {
   if (ready) return;
-  let next = readLocalFields();
+  if (typeof window !== "undefined") localStorage.removeItem(STORAGE_KEY);
+  let next = EMPTY;
   for (const apply of pending.splice(0)) next = apply(next);
   fields = next;
   ready = true;
+  userId = null;
+  emit();
+}
+
+export function resetToolStore() {
+  epoch += 1;
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  if (typeof window !== "undefined") localStorage.removeItem(STORAGE_KEY);
+  fields = EMPTY;
+  pending.splice(0);
+  ready = false;
+  dirty = false;
+  inFlight = false;
+  reloadQueued = false;
+  userId = null;
   emit();
 }
 
 export async function hydrateToolFields(id: string) {
   if (ready) return;
+  const gen = epoch;
   userId = id;
   try {
-    const local = readLocalFields();
+    if (typeof window !== "undefined") localStorage.removeItem(STORAGE_KEY);
     const remote = await loadToolFields(id);
+    if (gen !== epoch) return;
     let next = remote;
-    if (remote.length === 0 && local.length > 0) {
-      const saved = await saveToolFields(id, local);
-      if (saved) localStorage.removeItem(STORAGE_KEY);
-      else reportStorageResult(false);
-      next = local;
-    }
 
     const edits = pending.splice(0);
     for (const apply of edits) next = apply(next);
@@ -130,7 +146,7 @@ export async function hydrateToolFields(id: string) {
       enqueuePersist();
     }
   } catch {
-    failToolHydration();
+    if (gen === epoch) failToolHydration();
   }
 }
 
@@ -180,13 +196,16 @@ function enqueuePersist() {
 }
 
 async function persistFields() {
+  const gen = epoch;
   if (!userId) {
     reportStorageResult(false);
     return;
   }
+  const id = userId;
   inFlight = true;
-  const saved = await saveToolFields(userId, fields);
+  const saved = await saveToolFields(id, fields);
   inFlight = false;
+  if (gen !== epoch) return;
   if (saved) {
     dirty = false;
     localStorage.removeItem(STORAGE_KEY);
@@ -198,11 +217,6 @@ async function persistFields() {
   }
 }
 
-function readLocalFields() {
-  if (typeof window === "undefined") return EMPTY;
-  return parseStored(localStorage.getItem(STORAGE_KEY) ?? "[]");
-}
-
 function sanitizeSavedToolField(value: unknown): SavedToolField | null {
   const argument = sanitizeSavedToolArgument(value);
   if (!argument || !isRecord(value)) return null;
@@ -212,22 +226,6 @@ function sanitizeSavedToolField(value: unknown): SavedToolField | null {
       : rawFromValue(argument.value);
   if (!raw.trim()) return null;
   return { ...argument, raw };
-}
-
-function parseStored(raw: string): SavedToolField[] {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return EMPTY;
-    const stored: SavedToolField[] = [];
-    for (const item of parsed) {
-      const field = sanitizeSavedToolField(item);
-      if (field) stored.push(field);
-      if (stored.length === MAX_FIELDS) break;
-    }
-    return stored.length > 0 ? stored : EMPTY;
-  } catch {
-    return EMPTY;
-  }
 }
 
 function normalizeValue(value: unknown): unknown | undefined {

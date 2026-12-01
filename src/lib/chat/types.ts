@@ -1,5 +1,6 @@
 export const CHAT_ERROR_CODES = [
   "AUTH",
+  "LOGIN",
   "FORBIDDEN",
   "RATE_LIMIT",
   "UPSTREAM",
