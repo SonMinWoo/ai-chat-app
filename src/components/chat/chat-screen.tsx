@@ -67,7 +67,7 @@ export function ChatScreen({ model }: ChatScreenProps) {
             role="status"
             className="bg-muted px-4 py-2 text-center text-xs text-muted-foreground"
           >
-            이 브라우저에 대화를 저장하지 못했습니다.
+            대화를 서버에 저장하지 못했습니다.
           </p>
         ) : null}
         <MessageList messages={messages} hydrated={hydrated} streaming={streaming} />

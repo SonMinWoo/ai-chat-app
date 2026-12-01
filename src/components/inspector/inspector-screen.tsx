@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { ConfigDialog } from "@/components/inspector/config-dialog";
@@ -8,9 +8,11 @@ import { ServerSidebar } from "@/components/inspector/server-sidebar";
 import { ServerWorkspace } from "@/components/inspector/server-workspace";
 import { SecurityBanner } from "@/components/chat/security-banner";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { getSessionSnapshot, subscribeSession } from "@/lib/chat/session-storage";
 import { normalizeDraft, validateServerInput } from "@/lib/inspector/config-file";
 import { closeMcpSession, McpApiError, openMcpSession } from "@/lib/inspector/mcp-api";
 import { writeConnectedSessions } from "@/lib/mcp/connected-sessions";
+import { startBrowserStore } from "@/lib/storage/browser-store";
 import { sampleServers } from "@/lib/inspector/sample";
 import { EMPTY_CATALOG, type InspectorServer, type ServerCatalog, type ServerDraft } from "@/lib/inspector/types";
 import { cn } from "@/lib/utils";
@@ -24,15 +26,22 @@ export function InspectorScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [connectingId, setConnectingId] = useState<string | null>(null);
   const [ioMode, setIoMode] = useState<IoMode | null>(null);
-  const skipSessionWrite = useRef(true);
+  const seenServers = useRef(servers);
+  const storageWarning = useSyncExternalStore(
+    subscribeSession,
+    storageWarningSnapshot,
+    serverStorageWarning,
+  );
 
   const selected = servers.find((server) => server.id === selectedId) ?? null;
 
   useEffect(() => {
-    if (skipSessionWrite.current) {
-      skipSessionWrite.current = false;
-      return;
-    }
+    startBrowserStore();
+  }, []);
+
+  useEffect(() => {
+    if (seenServers.current === servers) return;
+    seenServers.current = servers;
     writeConnectedSessions(
       servers.flatMap((server) =>
         server.status === "connected" && server.sessionId
@@ -185,6 +194,14 @@ export function InspectorScreen() {
         </div>
       </header>
       <SecurityBanner />
+      {storageWarning ? (
+        <p
+          role="status"
+          className="bg-muted px-4 py-2 text-center text-xs text-muted-foreground"
+        >
+          서버에 저장하지 못했습니다.
+        </p>
+      ) : null}
       <div className="flex flex-1 flex-col md:min-h-0 md:flex-row md:overflow-hidden">
         <ServerSidebar
           servers={servers}
@@ -230,6 +247,14 @@ export function InspectorScreen() {
       ) : null}
     </div>
   );
+}
+
+function serverStorageWarning() {
+  return false;
+}
+
+function storageWarningSnapshot() {
+  return getSessionSnapshot().storageWarning;
 }
 
 function uniqueName(names: string[], base: string): string {
